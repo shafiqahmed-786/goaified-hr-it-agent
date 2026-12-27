@@ -44,7 +44,7 @@ export interface VoiceReply extends Reply {
 
 export interface Health {
   status: "ok" | "degraded";
-  mode: "openai" | "offline";
+  mode: "groq" | "openai" | "offline";
   model: string;
   database: boolean;
   knowledge_base_chunks: number;

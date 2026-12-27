@@ -152,3 +152,39 @@ def test_speech_endpoint_option(database: ScratchDatabase, mcp_server: McpServer
         reply = client.post("/api/voice", files=AUDIO).json()
     assert reply["audio_mime"] == "audio/mpeg"
     assert sent(model, "speech")[0]["model"] == "compatible-tts"
+
+
+def test_groq_provider_chat_stt_and_no_embeddings_or_tts(
+    database: ScratchDatabase, mcp_server: McpServer, fake: tuple, model: FastAPI
+) -> None:
+    settings = make_settings(
+        database,
+        mcp_server,
+        llm_provider="groq",
+        groq_api_key="test-groq-key",
+        groq_base_url=fake[1],
+    )
+    with TestClient(create_app(settings)) as client:
+        health = client.get("/api/health").json()
+        assert health["mode"] == "groq"
+        assert health["model"] == "llama-3.3-70b-versatile"
+        assert health["server_speech"] is True
+
+        chat = ask(client, "How do I reset my password? My email is jane@example.com")
+        assert chat["status"] == "answered" and chat["model"] == "llama-3.3-70b-versatile"
+        for request in sent(model, "chat"):
+            assert request["model"] == "llama-3.3-70b-versatile"
+            assert "reasoning_effort" not in request
+            assert request["response_format"] == {"type": "json_object"}
+            assert "jane@example.com" not in json.dumps(request)
+        assert sent(model, "embeddings") == []
+
+        model.state.script["transcript"] = "How many leave days does E102 have left?"
+        voice = client.post("/api/voice", files=AUDIO).json()
+        assert voice["answer"] == "E102 has 11 of 24 annual leave days remaining."
+        assert sent(model, "transcription") == [{"model": "whisper-large-v3-turbo", "bytes": len(b"recorded-bytes")}]
+        assert voice["audio_base64"] is None
+        assert voice["audio_mime"] is None
+        assert voice["audio_error"] is None
+        assert sent(model, "realtime") == []
+        assert sent(model, "speech") == []

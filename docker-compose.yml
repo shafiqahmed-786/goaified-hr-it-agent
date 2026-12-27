@@ -52,7 +52,12 @@ services:
       DATABASE_URL: postgresql://hr_agent:${AGENT_DB_PASSWORD:-local-agent-only}@db:5432/helpdesk
       MCP_SERVER_URL: http://mcp-server:8001/mcp
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-local-dev-mcp-token}
-      LLM_MODE: ${LLM_MODE:-auto}
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      LLM_MODE: ${LLM_MODE:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-}
+      GROQ_CHAT_MODEL: ${GROQ_CHAT_MODEL:-}
+      GROQ_STT_MODEL: ${GROQ_STT_MODEL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-}

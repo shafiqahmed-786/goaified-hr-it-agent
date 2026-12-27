@@ -60,6 +60,8 @@ def speech_matches_text(spoken: str, approved: str) -> bool:
 
 
 class OpenAITranscriber:
+    """OpenAI-compatible /audio/transcriptions client (used for Groq whisper-large-v3-turbo and OpenAI)."""
+
     def __init__(self, client: AsyncOpenAI, model: str) -> None:
         self._client = client
         self._model = model

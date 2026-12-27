@@ -85,13 +85,16 @@ export default function App() {
       try {
         const { transcript, audio_base64, audio_mime, audio_error, ...reply } = await sendRecording(audio);
         add({ id: newId(), role: "user", text: transcript, spoken: true });
+        const browserSpeech = !audio_base64 && canSpeak();
         add({
           id: newId(),
           role: "agent",
           reply,
           audioUrl: audio_base64 ? `data:${audio_mime};base64,${audio_base64}` : undefined,
           audioError: audio_error ?? undefined,
+          browserSpeech,
         });
+        if (browserSpeech) speak(reply.answer);
       } catch (error) {
         notify((error as Error).message);
       } finally {

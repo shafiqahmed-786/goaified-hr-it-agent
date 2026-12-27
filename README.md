@@ -10,14 +10,14 @@ All policy documents and employee records in this repository are fictional sampl
 
 | Area | Status |
 | --- | --- |
-| Automated tests | 171 passed, 0 failed (99 unit, 72 integration) |
-| PostgreSQL 16 and pgvector | Tested against a real database |
-| MCP server and client | Tested against a real MCP server over Streamable HTTP |
-| Ten demonstration questions | 10/10 in **deterministic offline mode** (no AI model) |
-| Web UI | Type check, production build and browser checks in Google Chrome pass; `npm audit` reports 0 vulnerabilities |
-| OpenAI integration (chat, embeddings, transcription, speech) | Tested against a local stand-in that imitates the API. **Never run against OpenAI** |
+| Automated unit tests | **124 passed, 0 failed** (99 original + 25 Groq provider routing, stand-in, and 10 demo route tests) |
+| Integration tests (PostgreSQL + pgvector) | **Not run in this environment** (no local PostgreSQL/Docker daemon running); 73 integration tests collected (`test_openai_integration.py` updated for Groq) |
+| Groq integration (chat, STT) | **Tested against a local stand-in** that imitates the API (with local lexical pgvector retrieval and browser speech synthesis); **not yet run against Groq** |
+| OpenAI fallback integration (chat, embeddings, transcription, speech) | Tested against a local stand-in prior to the Groq migration. **Never run against OpenAI** |
+| Ten demonstration questions | **10/10 routes** verified via unit tests in both **offline mode** and **Groq local stand-in**; live PostgreSQL demo script not re-run in this environment |
+| Web UI | Type check and production build (`tsc --noEmit && vite build`) pass; `npm ci` reports 0 vulnerabilities |
 | Speech recognition with a human voice | **Not tested.** Browser checks use a scripted transcript or a fake microphone |
-| Docker Compose | Built and run with **locally made stand-in base images** (Ubuntu packages): all services healthy, 10/10 questions, browser checks and the 171 tests passed. **Not yet run with the official images**, because Docker Hub was not reachable from the build environment |
+| Docker Compose | `docker compose config` syntax validation passes; containers not started in this environment (Docker daemon not running) |
 
 ## Features
 
@@ -33,20 +33,20 @@ All policy documents and employee records in this repository are fictional sampl
 
 ## Stack
 
-Python 3.12, FastAPI, LangGraph, Pydantic, official MCP Python SDK, asyncpg, PostgreSQL 16 with pgvector, OpenAI-compatible models, React 19, TypeScript and Vite.
+Python 3.12, FastAPI, LangGraph, Pydantic, official MCP Python SDK, asyncpg, PostgreSQL 16 with pgvector, Groq (`llama-3.3-70b-versatile` & `whisper-large-v3-turbo`) by default with OpenAI-compatible fallback, React 19, TypeScript and Vite.
 
 ## Quick start with Docker
 
 ```bash
 git clone https://github.com/shafiqahmed-786/goaified-hr-it-agent.git
 cd goaified-hr-it-agent
-cp .env.example .env          # optional: add OPENAI_API_KEY
+cp .env.example .env          # optional: get a free key at console.groq.com and set GROQ_API_KEY
 docker compose up --build
 ```
 
 Open <http://localhost:5173>. The API documentation is at <http://localhost:8000/docs>.
 
-With no API key the app starts in **offline mode**: fixed rules and keyword search stand in for the model, and the UI says so in a banner. With a key it uses OpenAI.
+With no API key the app starts in **offline mode**: fixed rules and keyword search stand in for the model, and the UI says so in a banner. With `GROQ_API_KEY` set it uses **Groq** (`llama-3.3-70b-versatile` chat + `whisper-large-v3-turbo` STT + local lexical pgvector retrieval). With `OPENAI_API_KEY` set (and no Groq key, or `LLM_PROVIDER=openai`) it falls back to **OpenAI**.
 
 The database is initialised only when its volume is first created. To start again from a clean database, run `docker compose down -v`.
 
@@ -99,16 +99,21 @@ Everything has a local default. Set values in `.env` at the repository root, and
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | empty | Enables the model, embeddings and server-side speech |
-| `LLM_MODE` | `auto` | `auto`, `openai` or `offline` |
+| `LLM_PROVIDER` | `auto` | `auto` (Groq if `GROQ_API_KEY` is set, else OpenAI if `OPENAI_API_KEY` is set, else offline), `groq`, `openai`, or `offline` |
+| `GROQ_API_KEY` | empty | Enables default Groq provider (free tier at [console.groq.com](https://console.groq.com)) |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Groq OpenAI-compatible API base URL |
+| `GROQ_CHAT_MODEL` | `llama-3.3-70b-versatile` | Groq chat model (JSON object mode; no `reasoning_effort` sent) |
+| `GROQ_STT_MODEL` | `whisper-large-v3-turbo` | Groq speech-to-text model |
+| `OPENAI_API_KEY` | empty | Optional fallback provider (enables OpenAI chat, embeddings, STT, and TTS) |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
-| `OPENAI_CHAT_MODEL` | `gpt-6-luna` | Routing and answers |
-| `OPENAI_REASONING_EFFORT` | `none` | `default` omits the parameter |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Must return 1536 dimensions |
-| `OPENAI_STT_MODEL` | `gpt-transcribe` | Speech to text |
-| `OPENAI_TTS_MODEL` | `gpt-realtime-2.1-mini` | Text to speech |
-| `OPENAI_TTS_VOICE` | `marin` | Voice |
+| `OPENAI_CHAT_MODEL` | `gpt-6-luna` | OpenAI routing and answers |
+| `OPENAI_REASONING_EFFORT` | `none` | OpenAI-only (`default` omits the parameter; never sent to Groq) |
+| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI-only embeddings (must return 1536 dimensions) |
+| `OPENAI_STT_MODEL` | `gpt-transcribe` | OpenAI speech to text |
+| `OPENAI_TTS_MODEL` | `gpt-realtime-2.1-mini` | OpenAI text to speech |
+| `OPENAI_TTS_VOICE` | `marin` | OpenAI voice |
 | `OPENAI_TTS_API` | `realtime` | `speech` for providers that serve `/audio/speech` |
+| `LLM_MODE` | unset | Legacy alias for `LLM_PROVIDER` |
 | `DATABASE_URL` | local `hr_agent` URL | Backend database (policy index only) |
 | `MCP_DATABASE_URL` | local `hr_mcp` URL | MCP server database (leave and tickets) |
 | `MCP_SERVER_URL` | `http://localhost:8001/mcp` | Where the agent finds the MCP server |
@@ -117,8 +122,6 @@ Everything has a local default. Set values in `.env` at the repository root, and
 | `BACKEND_PORT`, `FRONTEND_PORT` | `8000`, `5173` | Published ports |
 
 The Compose defaults are for local use only. Ports are bound to `127.0.0.1`.
-
-The model defaults were chosen in December 2026, avoiding models that OpenAI had [scheduled for retirement](https://developers.openai.com/api/docs/deprecations). Check that page before relying on them.
 
 ## Architecture
 
@@ -140,7 +143,7 @@ flowchart LR
         Chunks[("policy_chunks")]
         Records[("employees<br/>helpdesk_tickets")]
     end
-    Provider["OpenAI-compatible API<br/>(optional)"]
+    Provider["Groq / OpenAI-compatible API<br/>(optional)"]
 
     UI --> Chat --> Agent
     Mic --> Voice --> Agent
@@ -187,7 +190,9 @@ flowchart TD
 ## RAG and citations
 
 1. **Chunking.** Each Markdown policy is split at its `##` headings, so every chunk has a citable section. Long sections are split on paragraph boundaries. Five documents give 25 chunks.
-2. **Embedding.** Title, section and content are embedded into `vector(1536)` and stored with source, section and metadata. An HNSW index serves cosine search.
+2. **Embedding.**
+   - **Groq mode:** Groq has no embeddings API, so Groq mode uses **Groq chat + local deterministic lexical hashing (`HashingEmbedder`)** over `vector(1536)` with an HNSW cosine index — no embedding API call is made.
+   - **OpenAI fallback mode:** Title, section and content are embedded via `text-embedding-3-small` into `vector(1536)` and stored with source, section and metadata.
 3. **Retrieval.** Top 4 chunks above a similarity threshold. Only vectors written by the active embedding model are searched.
 4. **Answering.** The model receives the chunks as delimited, untrusted data and returns structured output: `answerable`, `answer`, `cited_excerpts`.
 5. **Citations.** The server builds them from the retrieved database rows. An excerpt number the model invents is dropped. An answer with no valid citation becomes "not in the policy documents".
@@ -195,7 +200,7 @@ flowchart TD
 
 Re-indexing happens automatically when a document or the embedding model changes, inside one transaction. Chunks that read like instructions to the model are quarantined at ingestion and filtered again at retrieval.
 
-In offline mode, "embeddings" are hashed word counts and the answer is the best-matching section quoted as it stands. This exercises the pgvector path but does not understand meaning.
+In offline mode (and for retrieval in Groq mode), "embeddings" are hashed word counts (`HashingEmbedder`) matching vocabulary rather than semantic synonyms; in offline mode the answer is the best-matching section quoted as it stands.
 
 ## MCP server and client
 
@@ -312,8 +317,9 @@ flowchart LR
     Safe -->|browser mode| Synth["Browser speechSynthesis"]
 ```
 
-- **Server mode** records up to 60 seconds, transcribes it, runs the agent and returns audio. The Realtime model is asked to read the approved answer word for word. If its own transcript does not match, the audio is discarded and the text is shown with a notice.
-- **Browser mode** needs no key. It works only in browsers that support `SpeechRecognition` (such as Chrome), which may send audio to the browser vendor's service.
+- **Groq mode (STT on server + browser speech fallback):** Records up to 60 seconds, transcribes with `whisper-large-v3-turbo` via `POST /api/voice`, runs the agent, and returns `audio_base64: null` (Groq has no drop-in Realtime TTS). The frontend speaks the sanitized answer using browser `speechSynthesis` without faking audio.
+- **OpenAI fallback mode (full server speech):** Records up to 60 seconds, transcribes it, runs the agent and returns WAV/MP3 audio. The Realtime model is asked to read the approved answer word for word; if its transcript does not match, the audio is discarded and the text is shown with a notice.
+- **Offline / browser mode:** Needs no key. Uses browser `SpeechRecognition` (such as Chrome) and `speechSynthesis`.
 - Microphone access needs `localhost` or HTTPS.
 
 ### Usage example
@@ -481,9 +487,10 @@ Unit tests alone need no database: `cd backend && python -m pytest -q tests/unit
 | `unit/test_pii.py` | 20 | Redaction and false positives |
 | `unit/test_rag_units.py` | 5 | Chunking and offline embeddings |
 | `unit/test_scope_and_validation.py` | 28 | Scope, ticket gate, IDs, output checks, settings |
+| `unit/test_groq_provider.py` | 25 | Groq provider routing, STT/no-TTS, no-embeddings, 10 demo routes |
 | `integration/test_demo_cases.py` | 11 | The ten questions, end to end |
 | `integration/test_mcp_and_database.py` | 34 | MCP contract, auth, outage, DB privileges, tickets |
-| `integration/test_openai_integration.py` | 12 | Real OpenAI SDK against the stand-in server |
+| `integration/test_openai_integration.py` | 13 | Real OpenAI SDK against the stand-in server (OpenAI & Groq paths) |
 | `integration/test_rag.py` | 4 | Indexing, re-indexing, poisoned content |
 | `integration/test_voice.py` | 11 | Voice guardrails, failures, upload validation |
 
@@ -540,8 +547,9 @@ docs/               Architecture, demo results, screenshots, recording script
 ## Limitations
 
 - **No user authentication.** Anyone who can reach the app can ask for any employee ID's leave balance. Do not use it with real data.
-- **No live model run yet.** Real routing and answer quality are unmeasured.
-- Offline mode matches words, not meaning, so rephrased questions may return "couldn't find that".
+- **No live model run yet.** Neither Groq nor OpenAI has been run live with a real API key yet; routing and answer quality are unmeasured outside local stand-ins.
+- **Groq free-tier rate limits.** Requests-per-minute and tokens-per-minute quotas on `console.groq.com`'s free tier can throttle rapid bursts or large policy contexts.
+- Offline mode (and Groq mode's retrieval path via `HashingEmbedder`) matches vocabulary, not meaning, so rephrased questions may return "couldn't find that".
 - Injection rules are English patterns. They can be paraphrased around and can occasionally block a legitimate message.
 - PII redaction is pattern based and does not detect names or addresses.
 - Audio reaches the speech provider as recorded. Redaction starts at the transcript.

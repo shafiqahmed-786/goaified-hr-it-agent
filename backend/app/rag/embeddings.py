@@ -1,4 +1,8 @@
-"""Embedding providers. Vectors from different models are never mixed (see ingestion)."""
+"""Embedding providers. Vectors from different models are never mixed (see ingestion).
+
+Groq has no embeddings API, so Groq mode uses HashingEmbedder (deterministic lexical pgvector
+retrieval) alongside Groq chat. OpenAI mode uses OpenAIEmbedder with text-embedding-3-small.
+"""
 
 import hashlib
 import math

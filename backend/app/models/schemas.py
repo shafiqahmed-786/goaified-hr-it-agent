@@ -53,7 +53,7 @@ class VoiceResponse(ChatResponse):
 
 class Health(BaseModel):
     status: Literal["ok", "degraded"]
-    mode: Literal["openai", "offline"]
+    mode: Literal["groq", "openai", "offline"]
     model: str
     database: bool
     knowledge_base_chunks: int

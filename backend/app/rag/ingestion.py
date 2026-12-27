@@ -89,11 +89,11 @@ async def ingest(db: Database, embedder: Embedder, policy_dir: Path, *, force: b
 async def _main(force: bool) -> None:
     from app.config import get_settings
     from app.logging_config import configure_logging
-    from app.services.factory import build_embedder, build_openai_client
+    from app.services.factory import build_embedder, build_llm_client
 
     configure_logging()
     settings = get_settings()
-    client = build_openai_client(settings) if settings.use_openai else None
+    client = build_llm_client(settings)
     db = Database(settings.database_url.get_secret_value())
     try:
         count = await ingest(db, build_embedder(settings, client), settings.policy_dir, force=force)

@@ -1,5 +1,6 @@
-"""Language-model providers: an OpenAI-compatible one and a deterministic offline one."""
+"""Language-model providers: OpenAI-compatible (Groq / OpenAI) and a deterministic offline one."""
 
+import json
 from typing import Literal, Protocol
 
 from openai import AsyncOpenAI, OpenAIError
@@ -47,26 +48,54 @@ class LanguageModel(Protocol):
 
 
 class OpenAILanguageModel:
-    def __init__(self, client: AsyncOpenAI, model: str, reasoning_effort: str) -> None:
+    def __init__(
+        self,
+        client: AsyncOpenAI,
+        model: str,
+        reasoning_effort: str | None = None,
+        *,
+        use_json_schema: bool = True,
+    ) -> None:
         self._client = client
         self.name = model
-        self._options = {} if reasoning_effort == "default" else {"reasoning_effort": reasoning_effort}
+        # Only send reasoning_effort for providers/models that accept it (OpenAI).
+        self._options = {} if not reasoning_effort or reasoning_effort == "default" else {"reasoning_effort": reasoning_effort}
+        self._use_json_schema = use_json_schema
 
     async def _structured[T: BaseModel](self, system: str, user: str, schema: type[T]) -> T:
         try:
-            completion = await self._client.chat.completions.parse(
+            if self._use_json_schema:
+                completion = await self._client.chat.completions.parse(
+                    model=self.name,
+                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                    response_format=schema,
+                    max_completion_tokens=1000,
+                    **self._options,
+                )
+                parsed = completion.choices[0].message.parsed
+                if parsed is None:
+                    raise LanguageModelError("model returned no structured output")
+                return parsed
+
+            # Groq (e.g. llama-3.3-70b-versatile) uses JSON object mode rather than strict json_schema.
+            json_instruction = (
+                f"{system}\n\n"
+                f"Respond with a single JSON object matching this JSON schema:\n"
+                f"{json.dumps(schema.model_json_schema())}"
+            )
+            completion = await self._client.chat.completions.create(
                 model=self.name,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                response_format=schema,
+                messages=[{"role": "system", "content": json_instruction}, {"role": "user", "content": user}],
+                response_format={"type": "json_object"},
                 max_completion_tokens=1000,
                 **self._options,
             )
+            content = completion.choices[0].message.content
+            if not content:
+                raise LanguageModelError("model returned no structured output")
+            return schema.model_validate_json(content)
         except (OpenAIError, ValidationError) as error:
             raise LanguageModelError(type(error).__name__) from error
-        parsed = completion.choices[0].message.parsed
-        if parsed is None:
-            raise LanguageModelError("model returned no structured output")
-        return parsed
 
     async def classify(self, message: str) -> Classification:
         return await self._structured(prompts.CLASSIFIER_SYSTEM, prompts.classifier_input(message), Classification)

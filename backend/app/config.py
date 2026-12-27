@@ -11,12 +11,19 @@ _REPO_POLICY_DIR = Path(__file__).resolve().parents[2] / "data" / "policies"
 
 
 class Settings(BaseSettings):
-    # env_ignore_empty: a blank line in .env (OPENAI_CHAT_MODEL=) keeps the default below.
+    # env_ignore_empty: a blank line in .env (GROQ_CHAT_MODEL=) keeps the default below.
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), env_ignore_empty=True, extra="ignore")
 
     environment: str = "development"
-    # auto: use OpenAI when OPENAI_API_KEY is set, otherwise the deterministic offline mode.
-    llm_mode: Literal["auto", "openai", "offline"] = "auto"
+    # auto: use Groq when GROQ_API_KEY is set, else OpenAI if OPENAI_API_KEY is set, else offline.
+    llm_provider: Literal["auto", "groq", "openai", "offline"] = "auto"
+    # Legacy alias kept for existing callers/tests; llm_provider takes precedence when set.
+    llm_mode: Literal["auto", "groq", "openai", "offline"] | None = None
+
+    groq_api_key: SecretStr | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_chat_model: str = "llama-3.3-70b-versatile"
+    groq_stt_model: str = "whisper-large-v3-turbo"
 
     openai_api_key: SecretStr | None = None
     openai_base_url: str = "https://api.openai.com/v1"
@@ -40,13 +47,39 @@ class Settings(BaseSettings):
     rag_min_similarity: float | None = None
 
     @property
+    def active_provider(self) -> Literal["groq", "openai", "offline"]:
+        requested = self.llm_provider
+        if requested == "auto" and self.llm_mode is not None and self.llm_mode != "auto":
+            requested = self.llm_mode
+
+        if requested == "offline":
+            return "offline"
+
+        has_groq = bool(self.groq_api_key and self.groq_api_key.get_secret_value())
+        has_openai = bool(self.openai_api_key and self.openai_api_key.get_secret_value())
+
+        if requested == "groq":
+            if not has_groq:
+                raise RuntimeError("LLM_PROVIDER=groq requires GROQ_API_KEY")
+            return "groq"
+        if requested == "openai":
+            if not has_openai:
+                raise RuntimeError("LLM_PROVIDER=openai requires OPENAI_API_KEY")
+            return "openai"
+
+        if has_groq:
+            return "groq"
+        if has_openai:
+            return "openai"
+        return "offline"
+
+    @property
     def use_openai(self) -> bool:
-        if self.llm_mode == "offline":
-            return False
-        has_key = bool(self.openai_api_key and self.openai_api_key.get_secret_value())
-        if self.llm_mode == "openai" and not has_key:
-            raise RuntimeError("LLM_MODE=openai requires OPENAI_API_KEY")
-        return has_key
+        return self.active_provider == "openai"
+
+    @property
+    def use_llm(self) -> bool:
+        return self.active_provider != "offline"
 
 
 @lru_cache

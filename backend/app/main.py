@@ -23,7 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 def build_services(settings: Settings) -> tuple[Services, Embedder]:
-    client = factory.build_openai_client(settings) if settings.use_openai else None
+    mode = settings.active_provider
+    client = factory.build_llm_client(settings)
     db = Database(settings.database_url.get_secret_value())
     embedder = factory.build_embedder(settings, client)
     threshold = settings.rag_min_similarity
@@ -44,7 +45,7 @@ def build_services(settings: Settings) -> tuple[Services, Embedder]:
         tools=tools,
         transcriber=transcriber,
         synthesizer=synthesizer,
-        mode="openai" if client else "offline",
+        mode=mode,
     )
     return services, embedder
 

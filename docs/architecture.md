@@ -29,7 +29,7 @@ flowchart LR
         API -->|hr_agent| PG[("db<br/>PostgreSQL + pgvector")]
         MCP -->|hr_mcp| PG
     end
-    API -.->|HTTPS, optional| Model["OpenAI-compatible API"]
+    API -.->|HTTPS, optional| Model["Groq / OpenAI-compatible API"]
 ```
 
 Under Compose, the `data` network has no route to the internet, and only the frontend and backend publish ports, on `127.0.0.1`.
@@ -73,7 +73,8 @@ Under Compose, the `data` network has no route to the internet, and only the fro
 | Policy chunks split by heading | Each citation points to a section a person can open | Chunk sizes vary |
 | Refusals in code before the model | Cheap, testable and the same every time | Pattern rules have blind spots |
 | Offline mode | The whole pipeline is testable without a key | It does not measure model quality |
-| Realtime model for speech | OpenAI's older speech models are scheduled for retirement | The spoken words must be checked against the answer |
+| Groq mode (chat + STT, local hashing RAG, browser TTS) | Usable free tier without needing an OpenAI key; no embeddings or Realtime TTS on Groq | Retrieval matches vocabulary rather than semantics; browser handles spoken playback |
+| Realtime model for speech (OpenAI fallback) | OpenAI's older speech models are scheduled for retirement | The spoken words must be checked against the answer |
 
 ## Failure handling
 

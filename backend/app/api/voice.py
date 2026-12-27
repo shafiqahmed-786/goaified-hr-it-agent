@@ -28,7 +28,9 @@ _AUDIO_TYPES = {
 @router.post("/voice", response_model=VoiceResponse)
 async def voice(audio: UploadFile, services: ServicesDep) -> VoiceResponse:
     if services.transcriber is None:
-        raise HTTPException(503, "Server speech is not configured. Set OPENAI_API_KEY, or use browser voice.")
+        raise HTTPException(
+            503, "Server speech is not configured. Set GROQ_API_KEY or OPENAI_API_KEY, or use browser voice."
+        )
     content_type = (audio.content_type or "").split(";")[0].strip().lower()
     if content_type not in _AUDIO_TYPES:
         raise HTTPException(415, "Unsupported audio format.")
@@ -51,7 +53,7 @@ async def voice(audio: UploadFile, services: ServicesDep) -> VoiceResponse:
     response = VoiceResponse(**reply.model_dump(), transcript=pii.redact(transcript)[0])
 
     if services.synthesizer is None:
-        response.audio_error = "Speech output is not configured."
+        # Provider has STT without server TTS (e.g. Groq): frontend falls back to browser speechSynthesis.
         return response
     try:
         speech = await services.synthesizer.synthesize(reply.answer)

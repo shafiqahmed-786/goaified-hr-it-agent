@@ -29,6 +29,7 @@ def build_fake_openai() -> FastAPI:
     @app.post("/v1/embeddings")
     async def embeddings(request: Request) -> dict[str, Any]:
         body = await request.json()
+        record("embeddings", body)
         vectors = await HashingEmbedder().embed(body["input"])
         return {
             "object": "list",
@@ -41,8 +42,12 @@ def build_fake_openai() -> FastAPI:
     async def chat(request: Request) -> dict[str, Any]:
         body = await request.json()
         record("chat", body)
-        schema = body["response_format"]["json_schema"]["name"]
         user = body["messages"][-1]["content"]
+        fmt = body.get("response_format", {})
+        if fmt.get("type") == "json_schema":
+            schema = fmt["json_schema"]["name"]
+        else:
+            schema = "PolicyAnswer" if "<policy_excerpt" in user else "Classification"
         if schema == "Classification":
             content = app.state.script.get("classification")
             if content is None:
