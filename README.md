@@ -8,10 +8,8 @@ All policy documents and employee records in this repository are fictional sampl
 
 ## Live demo
 
-> Replace these placeholders after deploying to Render and Vercel.
-
-- **Web UI (Vercel):** `https://<your-vercel-app>.vercel.app`
-- **Backend API (Render):** `https://<your-render-backend>.onrender.com` ([API docs](https://<your-render-backend>.onrender.com/docs))
+- **Web UI (Vercel):** https://frontend-4zuz.vercel.app
+- **Backend API (Render):** https://goaified-backend.onrender.com ([API docs](https://goaified-backend.onrender.com/docs))
 
 ## What has and has not been verified
 
