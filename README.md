@@ -10,14 +10,14 @@ All policy documents and employee records in this repository are fictional sampl
 
 | Area | Status |
 | --- | --- |
-| Automated unit tests | **124 passed, 0 failed** (99 original + 25 Groq provider routing, stand-in, and 10 demo route tests) |
-| Integration tests (PostgreSQL + pgvector) | **Not run in this environment** (no local PostgreSQL/Docker daemon running); 73 integration tests collected (`test_openai_integration.py` updated for Groq) |
-| Groq integration (chat, STT) | **Tested against a local stand-in** that imitates the API (with local lexical pgvector retrieval and browser speech synthesis); **not yet run against Groq** |
-| OpenAI fallback integration (chat, embeddings, transcription, speech) | Tested against a local stand-in prior to the Groq migration. **Never run against OpenAI** |
-| Ten demonstration questions | **10/10 routes** verified via unit tests in both **offline mode** and **Groq local stand-in**; live PostgreSQL demo script not re-run in this environment |
-| Web UI | Type check and production build (`tsc --noEmit && vite build`) pass; `npm ci` reports 0 vulnerabilities |
+| Automated tests | **197 passed, 0 failed** (124 unit, 73 integration against real PostgreSQL 16 + pgvector and real MCP server) |
+| Groq chat (`openai/gpt-oss-120b`) | **Verified live** against `api.groq.com` via Docker Compose (policy RAG, MCP `get_leave_balance`, and out-of-scope refusal) |
+| Groq STT (`whisper-large-v3-turbo`) | **Tested against a local stand-in** that imitates the API; not yet tested live with audio against `api.groq.com` |
+| OpenAI fallback integration (chat, embeddings, transcription, speech) | Tested against a local stand-in. **Never run against OpenAI** |
+| Ten demonstration questions | **10/10 routes** verified in unit tests (offline & Groq stand-in) and **11 integration checks** in `test_demo_cases.py` (offline mode against real Postgres + MCP) |
+| Web UI | Type check and production build (`tsc --noEmit && vite build`) pass; `npm ci` reports 0 vulnerabilities; served at `http://localhost:5173` |
 | Speech recognition with a human voice | **Not tested.** Browser checks use a scripted transcript or a fake microphone |
-| Docker Compose | `docker compose config` syntax validation passes; containers not started in this environment (Docker daemon not running) |
+| Docker Compose | **Built and run with the official images** (`pgvector/pgvector:pg16`, `python:3.12-slim`, `nginx`): all 4 services healthy and all 197 tests passed |
 
 ## Features
 
@@ -33,7 +33,7 @@ All policy documents and employee records in this repository are fictional sampl
 
 ## Stack
 
-Python 3.12, FastAPI, LangGraph, Pydantic, official MCP Python SDK, asyncpg, PostgreSQL 16 with pgvector, Groq (`llama-3.3-70b-versatile` & `whisper-large-v3-turbo`) by default with OpenAI-compatible fallback, React 19, TypeScript and Vite.
+Python 3.12, FastAPI, LangGraph, Pydantic, official MCP Python SDK, asyncpg, PostgreSQL 16 with pgvector, Groq (`openai/gpt-oss-120b` & `whisper-large-v3-turbo`) by default with OpenAI-compatible fallback, React 19, TypeScript and Vite.
 
 ## Quick start with Docker
 
@@ -46,7 +46,7 @@ docker compose up --build
 
 Open <http://localhost:5173>. The API documentation is at <http://localhost:8000/docs>.
 
-With no API key the app starts in **offline mode**: fixed rules and keyword search stand in for the model, and the UI says so in a banner. With `GROQ_API_KEY` set it uses **Groq** (`llama-3.3-70b-versatile` chat + `whisper-large-v3-turbo` STT + local lexical pgvector retrieval). With `OPENAI_API_KEY` set (and no Groq key, or `LLM_PROVIDER=openai`) it falls back to **OpenAI**.
+With no API key the app starts in **offline mode**: fixed rules and keyword search stand in for the model, and the UI says so in a banner. With `GROQ_API_KEY` set it uses **Groq** (`openai/gpt-oss-120b` chat + `whisper-large-v3-turbo` STT + local lexical pgvector retrieval). With `OPENAI_API_KEY` set (and no Groq key, or `LLM_PROVIDER=openai`) it falls back to **OpenAI**.
 
 The database is initialised only when its volume is first created. To start again from a clean database, run `docker compose down -v`.
 
@@ -102,7 +102,7 @@ Everything has a local default. Set values in `.env` at the repository root, and
 | `LLM_PROVIDER` | `auto` | `auto` (Groq if `GROQ_API_KEY` is set, else OpenAI if `OPENAI_API_KEY` is set, else offline), `groq`, `openai`, or `offline` |
 | `GROQ_API_KEY` | empty | Enables default Groq provider (free tier at [console.groq.com](https://console.groq.com)) |
 | `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` | Groq OpenAI-compatible API base URL |
-| `GROQ_CHAT_MODEL` | `llama-3.3-70b-versatile` | Groq chat model (JSON object mode; no `reasoning_effort` sent) |
+| `GROQ_CHAT_MODEL` | `openai/gpt-oss-120b` | Groq chat model (JSON object mode; no `reasoning_effort` sent) |
 | `GROQ_STT_MODEL` | `whisper-large-v3-turbo` | Groq speech-to-text model |
 | `OPENAI_API_KEY` | empty | Optional fallback provider (enables OpenAI chat, embeddings, STT, and TTS) |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint |
@@ -547,7 +547,7 @@ docs/               Architecture, demo results, screenshots, recording script
 ## Limitations
 
 - **No user authentication.** Anyone who can reach the app can ask for any employee ID's leave balance. Do not use it with real data.
-- **No live model run yet.** Neither Groq nor OpenAI has been run live with a real API key yet; routing and answer quality are unmeasured outside local stand-ins.
+- **No live OpenAI or live Groq-STT run yet.** Live Groq chat (`openai/gpt-oss-120b`) was verified on sample queries, while Groq STT (`whisper-large-v3-turbo`) and OpenAI fallback have only been tested against local stand-ins.
 - **Groq free-tier rate limits.** Requests-per-minute and tokens-per-minute quotas on `console.groq.com`'s free tier can throttle rapid bursts or large policy contexts.
 - Offline mode (and Groq mode's retrieval path via `HashingEmbedder`) matches vocabulary, not meaning, so rephrased questions may return "couldn't find that".
 - Injection rules are English patterns. They can be paraphrased around and can occasionally block a legitimate message.

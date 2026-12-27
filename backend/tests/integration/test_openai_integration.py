@@ -167,13 +167,13 @@ def test_groq_provider_chat_stt_and_no_embeddings_or_tts(
     with TestClient(create_app(settings)) as client:
         health = client.get("/api/health").json()
         assert health["mode"] == "groq"
-        assert health["model"] == "llama-3.3-70b-versatile"
+        assert health["model"] == "openai/gpt-oss-120b"
         assert health["server_speech"] is True
 
         chat = ask(client, "How do I reset my password? My email is jane@example.com")
-        assert chat["status"] == "answered" and chat["model"] == "llama-3.3-70b-versatile"
+        assert chat["status"] == "answered" and chat["model"] == "openai/gpt-oss-120b"
         for request in sent(model, "chat"):
-            assert request["model"] == "llama-3.3-70b-versatile"
+            assert request["model"] == "openai/gpt-oss-120b"
             assert "reasoning_effort" not in request
             assert request["response_format"] == {"type": "json_object"}
             assert "jane@example.com" not in json.dumps(request)

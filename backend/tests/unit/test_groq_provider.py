@@ -130,7 +130,7 @@ def test_factory_builds_groq_without_embeddings_reasoning_or_tts() -> None:
 
     llm = factory.build_language_model(settings, client)
     assert isinstance(llm, OpenAILanguageModel)
-    assert llm.name == "llama-3.3-70b-versatile"
+    assert llm.name == "openai/gpt-oss-120b"
     assert llm._options == {}
     assert llm._use_json_schema is False
 
@@ -172,7 +172,7 @@ async def test_groq_chat_and_stt_against_standin_server() -> None:
 
     reply = await agent.run("How do I reset my password? My email is jane@example.com", channel="text")
     assert reply.status == "answered"
-    assert reply.model == "llama-3.3-70b-versatile"
+    assert reply.model == "openai/gpt-oss-120b"
     assert "jane@example.com" not in reply.answer
 
     chat_requests = [body for kind, body in fake_app.state.requests if kind == "chat"]

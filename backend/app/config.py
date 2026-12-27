@@ -22,7 +22,8 @@ class Settings(BaseSettings):
 
     groq_api_key: SecretStr | None = None
     groq_base_url: str = "https://api.groq.com/openai/v1"
-    groq_chat_model: str = "llama-3.3-70b-versatile"
+    # llama-3.3-70b-versatile was retired on Groq; openai/gpt-oss-120b is active on the free tier.
+    groq_chat_model: str = "openai/gpt-oss-120b"
     groq_stt_model: str = "whisper-large-v3-turbo"
 
     openai_api_key: SecretStr | None = None
