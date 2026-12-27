@@ -3,8 +3,9 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REPO_POLICY_DIR = Path(__file__).resolve().parents[2] / "data" / "policies"
@@ -46,6 +47,15 @@ class Settings(BaseSettings):
     rag_top_k: int = 4
     # Unset: a default suited to the active embedding model is used.
     rag_min_similarity: float | None = None
+
+    @field_validator("mcp_server_url", mode="after")
+    @classmethod
+    def _ensure_mcp_path(cls, value: str) -> str:
+        """Append /mcp when a bare origin is supplied (e.g. Render fromService RENDER_EXTERNAL_URL)."""
+        parts = urlsplit(value.strip())
+        if parts.scheme and parts.netloc and parts.path in ("", "/"):
+            return urlunsplit((parts.scheme, parts.netloc, "/mcp", parts.query, parts.fragment))
+        return value
 
     @property
     def active_provider(self) -> Literal["groq", "openai", "offline"]:

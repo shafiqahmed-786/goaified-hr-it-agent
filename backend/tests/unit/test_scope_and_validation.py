@@ -85,3 +85,31 @@ def test_blank_env_values_keep_defaults(monkeypatch: pytest.MonkeyPatch) -> None
     assert settings.openai_chat_model == "gpt-6-luna"
     assert settings.openai_base_url == "https://api.openai.com/v1"
     assert settings.use_openai is False
+
+
+def test_mcp_server_url_appends_mcp_path_for_bare_origin() -> None:
+    bare = Settings(_env_file=None, mcp_server_url="https://goaified-mcp-server.onrender.com")
+    assert bare.mcp_server_url == "https://goaified-mcp-server.onrender.com/mcp"
+    full = Settings(_env_file=None, mcp_server_url="http://mcp-server:8001/mcp")
+    assert full.mcp_server_url == "http://mcp-server:8001/mcp"
+
+
+def test_mcp_port_reads_render_port_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mcp_server.config import Settings as McpSettings
+
+    monkeypatch.delenv("MCP_PORT", raising=False)
+    monkeypatch.setenv("PORT", "10000")
+    assert McpSettings(_env_file=None).mcp_port == 10000
+    monkeypatch.setenv("MCP_PORT", "9001")
+    assert McpSettings(_env_file=None).mcp_port == 9001
+
+
+def test_mcp_build_app_allows_render_external_hostname(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mcp_server.config import Settings as McpSettings
+    from mcp_server.server import build_app
+
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "goaified-mcp-server.onrender.com")
+    settings = McpSettings(_env_file=None, environment="production", mcp_auth_token="secret-token")
+    middleware = build_app(settings)
+    # Unwrap BearerTokenMiddleware -> Starlette app -> TransportSecurityMiddleware checks host
+    assert middleware.expected == b"Bearer secret-token"

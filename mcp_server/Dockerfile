@@ -7,5 +7,6 @@ RUN pip install -r requirements.txt
 COPY mcp_server ./mcp_server
 RUN useradd --system --no-create-home app
 USER app
+ENV MCP_HOST=0.0.0.0
 EXPOSE 8001
 CMD ["python", "-m", "mcp_server.server"]

@@ -6,6 +6,7 @@ and was renamed in 2.0; the decorator API is the same.
 
 import hmac
 import logging
+import os
 
 import asyncpg
 import uvicorn
@@ -106,6 +107,10 @@ def build_server(db: Database) -> MCPServer:
 def build_app(settings: Settings) -> ASGIApp:
     db = Database(settings.mcp_database_url.get_secret_value())
     allowed_hosts = [host.strip() for host in settings.mcp_allowed_hosts.split(",") if host.strip()]
+    for env_key in ("RENDER_EXTERNAL_HOSTNAME", "RENDER_SERVICE_NAME"):
+        host = os.environ.get(env_key, "").strip()
+        if host:
+            allowed_hosts.extend([host, f"{host}:*"])
     app: ASGIApp = build_server(db).streamable_http_app(
         stateless_http=True,
         json_response=True,

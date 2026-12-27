@@ -6,18 +6,26 @@ All policy documents and employee records in this repository are fictional sampl
 
 ![Policy answer with its citation and source excerpt](docs/screenshots/02-policy-answer.png)
 
+## Live demo
+
+> Replace these placeholders after deploying to Render and Vercel.
+
+- **Web UI (Vercel):** `https://<your-vercel-app>.vercel.app`
+- **Backend API (Render):** `https://<your-render-backend>.onrender.com` ([API docs](https://<your-render-backend>.onrender.com/docs))
+
 ## What has and has not been verified
 
 | Area | Status |
 | --- | --- |
-| Automated tests | **197 passed, 0 failed** (124 unit, 73 integration against real PostgreSQL 16 + pgvector and real MCP server) |
+| Automated tests | **200 passed, 0 failed** (127 unit, 73 integration against real PostgreSQL 16 + pgvector and real MCP server) |
 | Groq chat (`openai/gpt-oss-120b`) | **Verified live** against `api.groq.com` via Docker Compose (policy RAG, MCP `get_leave_balance`, and out-of-scope refusal) |
 | Groq STT (`whisper-large-v3-turbo`) | **Tested against a local stand-in** that imitates the API; not yet tested live with audio against `api.groq.com` |
 | OpenAI fallback integration (chat, embeddings, transcription, speech) | Tested against a local stand-in. **Never run against OpenAI** |
 | Ten demonstration questions | **10/10 routes** verified in unit tests (offline & Groq stand-in) and **11 integration checks** in `test_demo_cases.py` (offline mode against real Postgres + MCP) |
 | Web UI | Type check and production build (`tsc --noEmit && vite build`) pass; `npm ci` reports 0 vulnerabilities; served at `http://localhost:5173` |
 | Speech recognition with a human voice | **Not tested.** Browser checks use a scripted transcript or a fake microphone |
-| Docker Compose | **Built and run with the official images** (`pgvector/pgvector:pg16`, `python:3.12-slim`, `nginx`): all 4 services healthy and all 197 tests passed |
+| Docker Compose | **Built and run with the official images** (`pgvector/pgvector:pg16`, `python:3.12-slim`, `nginx`): all 4 services healthy and all 200 tests passed |
+| Cloud deployment (Render + Vercel) | **Not verified yet.** [render.yaml](render.yaml), [scripts/bootstrap_db.py](scripts/bootstrap_db.py), and [frontend/vercel.json](frontend/vercel.json) are added and syntax-checked locally; live URLs have not been deployed or tested yet |
 
 ## Features
 
@@ -486,7 +494,7 @@ Unit tests alone need no database: `cd backend && python -m pytest -q tests/unit
 | `unit/test_injection.py` | 46 | Attack patterns, and harmless messages that must pass |
 | `unit/test_pii.py` | 20 | Redaction and false positives |
 | `unit/test_rag_units.py` | 5 | Chunking and offline embeddings |
-| `unit/test_scope_and_validation.py` | 28 | Scope, ticket gate, IDs, output checks, settings |
+| `unit/test_scope_and_validation.py` | 31 | Scope, ticket gate, IDs, output checks, settings, deploy config |
 | `unit/test_groq_provider.py` | 25 | Groq provider routing, STT/no-TTS, no-embeddings, 10 demo routes |
 | `integration/test_demo_cases.py` | 11 | The ten questions, end to end |
 | `integration/test_mcp_and_database.py` | 34 | MCP contract, auth, outage, DB privileges, tickets |
@@ -529,6 +537,22 @@ Taken in offline mode.
 6. Type **My email is asha.rao@example.com. My VPN keeps disconnecting. Please create a ticket.** and note the redaction.
 
 A timed recording script is in [docs/loom_script.md](docs/loom_script.md).
+
+## Deployment (Render + Vercel)
+
+The repository includes [render.yaml](render.yaml) (PostgreSQL 16 + MCP server + FastAPI backend) and [frontend/vercel.json](frontend/vercel.json) (Vercel SPA + `/api/*` reverse proxy).
+
+1. **Deploy the Render Blueprint:** In Render Dashboard, choose **New → Blueprint**, connect this repository, and apply [render.yaml](render.yaml). It creates `goaified-db`, `goaified-mcp-server` (protected by an auto-generated `MCP_AUTH_TOKEN` because `ENVIRONMENT=production`), and `goaified-backend`. *(Note: Render Private Services require a paid plan; on a paid plan you can switch `goaified-mcp-server` to `type: pserv` and point `MCP_SERVER_URL` at `property: hostport`.)*
+2. **Bootstrap the Render database (run once locally before first use):**
+   - In Render Dashboard → `goaified-db` → **Credentials**, optionally create two extra users `hr_agent` and `hr_mcp` if you want separate least-privilege DB logins on Render (Render Postgres disables SQL `CREATE ROLE`).
+   - Copy the **External Database URL** from `goaified-db` and run from the repository root:
+     ```bash
+     python scripts/bootstrap_db.py --database-url "postgresql://..."
+     ```
+   - This idempotently enables `pgvector`, creates the schema (`database/init.sql`), inserts the sample records (`database/seed.sql`), and applies column-level grants (`database/grants.sql`) when `hr_agent` and `hr_mcp` exist. If you created `hr_agent` and `hr_mcp` credentials in Render Dashboard, update `DATABASE_URL` (`goaified-backend`) and `MCP_DATABASE_URL` (`goaified-mcp-server`) to use those internal connection strings.
+3. **Set `GROQ_API_KEY` on Render:** In Render Dashboard → `goaified-backend` → **Environment**, set `GROQ_API_KEY` (leave `LLM_PROVIDER=auto`), then trigger a deploy or wait for `goaified-backend` to pass `/api/health`.
+4. **Deploy the frontend to Vercel:** In Vercel, import this repository with **Root Directory** = `frontend`, **Build Command** = `npm run build`, and **Output Directory** = `dist`.
+5. **Wire Vercel `/api/*` to Render:** Replace `https://YOUR-RENDER-BACKEND.onrender.com` in [frontend/vercel.json](frontend/vercel.json) with your live `goaified-backend` URL, commit, and push so Vercel redeploys with the API rewrite.
 
 ## Project structure
 
